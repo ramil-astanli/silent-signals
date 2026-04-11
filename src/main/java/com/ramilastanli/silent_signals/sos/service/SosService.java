@@ -154,4 +154,17 @@ public class SosService {
         return sosLogRepository.findAllByUserIdOrderByStartTimeDesc(userId);
     }
 
+
+    public void updateLiveLocation(Long victimId, Double lat,Double lng) {
+        String key = SOS_KEY_PREFIX + victimId;
+
+        SosSession session = (SosSession) redisTemplate.opsForValue().get(key);
+
+        if(session != null) {
+            session.setLatitude(lat);
+            session.setLongitude(lng);
+
+            redisTemplate.opsForValue().set(key,session,60,TimeUnit.MINUTES);
+        }
+    }
 }
