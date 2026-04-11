@@ -14,7 +14,6 @@ public class CustomUserDetails implements UserDetails {
     private final String password;
     private final Collection<? extends GrantedAuthority> authorities;
 
-    // KONSTRUKTORU BURADA YENİLƏDİK:
     public CustomUserDetails(Long id, String email, String password,
                              Collection<? extends GrantedAuthority> authorities) {
         this.id = id;

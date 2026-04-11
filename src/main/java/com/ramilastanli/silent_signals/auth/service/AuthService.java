@@ -44,14 +44,17 @@ public class AuthService {
         CustomUserDetails userDetails = (CustomUserDetails) resultAuthentication.getPrincipal();
         String jwtToken = jwtUtil.generateJwtToken(resultAuthentication);
 
-        UserDto userDto = new UserDto();
-        userDto.setUserId(userDetails.getId());
-        userDto.setEmail(userDetails.getEmail());
+        User user = userRepository.findById(userDetails.getId())
+                .orElseThrow(() ->new RuntimeException("User tapilmadi"));
 
-        String roleName = userDetails.getAuthorities().stream()
-                .findFirst()
-                .map(auth -> auth.getAuthority())
-                .orElse("ROLE_USER");
+        UserDto userDto = new UserDto();
+        BeanUtils.copyProperties(user,userDto);
+        userDto.setUserId(user.getId());
+
+        String roleName = user.getRole().getName();
+        if(roleName.startsWith("ROLE_ROLE_")) {
+            roleName = roleName.substring(5);
+        }
         userDto.setRole(roleName);
 
         return new LoginResponseDto("Login successful", userDto, jwtToken);

@@ -2,6 +2,7 @@ package com.ramilastanli.silent_signals.sos;
 
 import com.ramilastanli.silent_signals.security.model.CustomUserDetails;
 import com.ramilastanli.silent_signals.security.util.SecurityUtils;
+import com.ramilastanli.silent_signals.sos.model.SosLog;
 import com.ramilastanli.silent_signals.sos.model.dto.SosRequestDto;
 import com.ramilastanli.silent_signals.sos.service.SosService;
 import jakarta.validation.Valid;
@@ -10,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/sos")
@@ -49,5 +52,11 @@ public class SosController {
         sosService.acknowledgeSos(victimId, helperId);
 
         return ResponseEntity.ok("Kömək bildirişi göndərildi.");
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<List<SosLog>> getMySosHistory (@AuthenticationPrincipal CustomUserDetails userDetails) {
+        Long userId = userDetails.getId();
+        return ResponseEntity.ok().body(sosService.getUserHistory(userId));
     }
 }

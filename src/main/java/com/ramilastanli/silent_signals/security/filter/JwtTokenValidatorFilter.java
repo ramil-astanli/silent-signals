@@ -1,7 +1,7 @@
 package com.ramilastanli.silent_signals.security.filter;
 
 import com.ramilastanli.silent_signals.constants.ApplicationConstants;
-import com.ramilastanli.silent_signals.security.model.CustomUserDetails; // Import et
+import com.ramilastanli.silent_signals.security.model.CustomUserDetails;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
@@ -54,21 +54,17 @@ public class JwtTokenValidatorFilter extends OncePerRequestFilter {
                             .parseSignedClaims(jwt)
                             .getPayload();
 
-                    // 1. Məlumatları claim-lərdən çəkirik
                     String email = String.valueOf(claims.get("email"));
                     String roles = String.valueOf(claims.get("roles"));
-                    // ID-ni Long olaraq oxuyuruq
                     Long id = Long.valueOf(String.valueOf(claims.get("id")));
 
-                    // 2. CustomUserDetails obyektini bərpa edirik (YENİ HİSSƏ)
                     CustomUserDetails userDetails = new CustomUserDetails(
                             id,
                             email,
-                            null, // Filtr səviyyəsində şifrəyə ehtiyac yoxdur
+                            null,
                             AuthorityUtils.commaSeparatedStringToAuthorityList(roles)
                     );
 
-                    // 3. Principal olaraq String yox, userDetails obyektini qoyuruq
                     Authentication authentication = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
@@ -83,7 +79,6 @@ public class JwtTokenValidatorFilter extends OncePerRequestFilter {
                 response.getWriter().write("Token vaxtı bitib. Yenidən login olun.");
                 return;
             } catch (Exception exception) {
-                // Xətanı loglamaq debugging üçün yaxşıdır
                 logger.error("JWT Validation failed: " + exception.getMessage());
                 throw new BadCredentialsException("Yanlış Token!");
             }
@@ -95,7 +90,6 @@ public class JwtTokenValidatorFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        // Eger path /ws-sos ile baslayirsa, bu filtri kec (ignore et)
         if (path.startsWith("/ws-sos")) {
             return true;
         }

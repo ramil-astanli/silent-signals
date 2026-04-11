@@ -2,6 +2,8 @@ package com.ramilastanli.silent_signals.sos.service;
 
 import com.ramilastanli.silent_signals.contact.entity.Contact;
 import com.ramilastanli.silent_signals.contact.repository.ContactRepository;
+import com.ramilastanli.silent_signals.sos.SosLogRepository;
+import com.ramilastanli.silent_signals.sos.model.SosLog;
 import com.ramilastanli.silent_signals.sos.model.SosSession;
 import com.ramilastanli.silent_signals.sos.model.SosStatus;
 import com.ramilastanli.silent_signals.sos.model.dto.SOSAlert;
@@ -9,10 +11,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -25,6 +27,7 @@ public class SosService {
     private final ContactRepository contactRepository;
     private final SchedulerService schedulerService;
     private final EmailService emailService;
+    private final SosLogRepository sosLogRepository;
 
     private static final String SOS_KEY_PREFIX = "sos:session:";
 
@@ -37,6 +40,7 @@ public class SosService {
             if (session.getStatus() == SosStatus.ACKNOWLEDGED) {
                 log.info("İstifadəçi {} üçün kömək artıq yoldadır (Helper ID: {}). Fallback emailləri ləğv edildi.",
                         userId, session.getAcknowledgedBy());
+                updateStatus(Long.parseLong(sosId), SosStatus.ACKNOWLEDGED, null);
                 return;
             }
 
@@ -53,16 +57,22 @@ public class SosService {
                         session.getLongitude()
                 );
             }
+
+            updateStatus(Long.parseLong(sosId),SosStatus.RESOLVED, "Email");
+
+            redisTemplate.delete(redisKey);
+
         } else {
             log.info("SOS sessiyası artıq sonlandırılıb, fallback tələb olunmur.");
         }
     }
 
     public void triggerSos(Long userId, String email, double lat, double lon, String msg) {
-        String sosId = UUID.randomUUID().toString();
+        SosLog savedLog = createLog(userId, lat, lon);
+        Long dbLogId = savedLog.getId();
 
         SosSession session = SosSession.builder()
-                .sosId(sosId)
+                .sosId(dbLogId.toString())
                 .userId(userId)
                 .userEmail(email)
                 .latitude(lat)
@@ -72,14 +82,14 @@ public class SosService {
                 .build();
 
         String key = SOS_KEY_PREFIX + userId;
-        redisTemplate.opsForValue().set(key, session, 60, TimeUnit.MINUTES);
-        log.info("SOS siqnalı Redis-ə yazıldı: {}", key);
+        redisTemplate.opsForValue().set(key, session, 3, TimeUnit.MINUTES);
+        log.info("SOS siqnalı bazaya (ID: {}) və Redis-ə yazıldı: {}", dbLogId, key);
 
         sendAlertToContacts(userId, email, lat, lon, session.getMessage());
 
-        schedulerService.scheduleFallback(userId, sosId);
+        schedulerService.scheduleFallback(userId, dbLogId.toString());
 
-        log.info("Fallback taymeri (3 dəqiqə) istifadəçi {} üçün başladıldı.", userId);
+        log.info("Fallback taymeri (3 dəqiqə) log ID: {} üçün başladıldı.", dbLogId);
     }
 
     private void sendAlertToContacts(Long userId, String senderName, double lat, double lon, String message) {
@@ -88,11 +98,9 @@ public class SosService {
 
         for (Contact contact : contacts) {
             if (contact.getContactUser() != null) {
-                // Tətbiqi olanlara ANCAQ WebSocket göndəririk
                 alertService.broadcastSOS(alertPayload, contact.getContactUser().getId());
                 log.info("WebSocket göndərildi: {}", contact.getName());
             } else {
-                // Tətbiqi OLMAYANLARA (qeydiyyatsızlara) dərhal mail göndəririk
                 emailService.sendSosFallbackEmail(contact.getEmail(), senderName, message, lat, lon);
                 log.info("Qeydiyyatsız kontakta ilk mail göndərildi: {}", contact.getEmail());
             }
@@ -100,24 +108,50 @@ public class SosService {
     }
 
     public void acknowledgeSos(Long victimId, Long helperId) {
-        String key = SOS_KEY_PREFIX + victimId;
+        String key = SOS_KEY_PREFIX +victimId;
         SosSession session = (SosSession) redisTemplate.opsForValue().get(key);
 
-        if (session != null) {
-            // 1. Statusu və kömək edəni qeyd edirik
+        if(session != null) {
             session.setStatus(SosStatus.ACKNOWLEDGED);
             session.setAcknowledgedBy(helperId);
+            redisTemplate.opsForValue().set(key,session,10,TimeUnit.MINUTES);
 
-            // 2. Redis-də yeniləyirik (Scheduler-in mail göndərməməsi üçün status artıq ACKNOWLEDGED-dir)
-            // TTL-i 5-10 dəqiqə edə bilərsən ki, məlumat dərhal silinməsin
-            redisTemplate.opsForValue().set(key, session, 10, TimeUnit.MINUTES);
+            updateStatus(Long.parseLong(session.getSosId()),SosStatus.ACKNOWLEDGED,"Response Received");
 
-            // 3. Zərərçəkənə müjdəni veririk
             alertService.sendToUser(victimId, "Kömək yoldadır! Dostun artıq çıxdı.");
 
-            // 4. (Opsional) Digər kontaktlara WebSocket ilə bildiriş göndər ki, daha təşvişə düşməsinlər
-
-            log.info("SOS təsdiqləndi: {} köməyə gedir {}", helperId, victimId);
+            log.info("SOS bazada ve Redisde tesdiqlendi: {} komeye gedir {}", helperId,victimId);
         }
     }
+
+    @Transactional
+    public SosLog createLog(Long userId, Double lat,Double lng) {
+        SosLog log = SosLog.builder()
+                .userId(userId)
+                .startTime(Instant.now())
+                .status(SosStatus.ACTIVE)
+                .latitude(lat)
+                .longitude(lng)
+                .notificationChannels("WebSocket")
+                .build();
+
+        return sosLogRepository.save(log);
+    }
+
+    @Transactional
+    public void updateStatus(Long logId, SosStatus newStatus, String additionalChannel) {
+        sosLogRepository.findById(logId).ifPresent(log -> {
+            log.setStatus(newStatus);
+            if(additionalChannel != null) {
+                log.setNotificationChannels(log.getNotificationChannels() + ", " + additionalChannel);
+            }
+            log.setUpdatedAt(Instant.now());
+            sosLogRepository.save(log);
+        });
+    }
+
+    public List<SosLog> getUserHistory(Long userId) {
+        return sosLogRepository.findAllByUserIdOrderByStartTimeDesc(userId);
+    }
+
 }

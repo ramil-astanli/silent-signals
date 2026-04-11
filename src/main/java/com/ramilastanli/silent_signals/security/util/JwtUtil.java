@@ -1,7 +1,7 @@
 package com.ramilastanli.silent_signals.security.util;
 
 import com.ramilastanli.silent_signals.constants.ApplicationConstants;
-import com.ramilastanli.silent_signals.security.model.CustomUserDetails; // CustomUserDetails-i import et
+import com.ramilastanli.silent_signals.security.model.CustomUserDetails;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +37,7 @@ public class JwtUtil {
                         .map(GrantedAuthority::getAuthority)
                         .collect(Collectors.joining(",")))
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 30_000_000)) // Təxmini 8 saatlıq
+                .expiration(new Date(System.currentTimeMillis() + 30_000_000))
                 .signWith(secretKey)
                 .compact();
     }
