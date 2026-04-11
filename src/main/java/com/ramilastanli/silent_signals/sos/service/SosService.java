@@ -72,7 +72,7 @@ public class SosService {
                 .build();
 
         String key = SOS_KEY_PREFIX + userId;
-        redisTemplate.opsForValue().set(key, session, 3, TimeUnit.MINUTES);
+        redisTemplate.opsForValue().set(key, session, 60, TimeUnit.MINUTES);
         log.info("SOS siqnalı Redis-ə yazıldı: {}", key);
 
         sendAlertToContacts(userId, email, lat, lon, session.getMessage());
@@ -84,28 +84,18 @@ public class SosService {
 
     private void sendAlertToContacts(Long userId, String senderName, double lat, double lon, String message) {
         var contacts = contactRepository.findAllByUserId(userId);
-
-        if (contacts.isEmpty()) {
-            log.warn("İstifadəçinin (ID: {}) heç bir kontaktı tapılmadı!", userId);
-            return;
-        }
-
         SOSAlert alertPayload = new SOSAlert(senderName, lat, lon, message, Instant.now());
 
         for (Contact contact : contacts) {
             if (contact.getContactUser() != null) {
+                // Tətbiqi olanlara ANCAQ WebSocket göndəririk
                 alertService.broadcastSOS(alertPayload, contact.getContactUser().getId());
                 log.info("WebSocket göndərildi: {}", contact.getName());
+            } else {
+                // Tətbiqi OLMAYANLARA (qeydiyyatsızlara) dərhal mail göndəririk
+                emailService.sendSosFallbackEmail(contact.getEmail(), senderName, message, lat, lon);
+                log.info("Qeydiyyatsız kontakta ilk mail göndərildi: {}", contact.getEmail());
             }
-
-            emailService.sendSosFallbackEmail(
-                    contact.getEmail(),
-                    senderName,
-                    message,
-                    lat,
-                    lon
-            );
-            log.info("İlk an emaili göndərildi: {}", contact.getEmail());
         }
     }
 
@@ -114,12 +104,18 @@ public class SosService {
         SosSession session = (SosSession) redisTemplate.opsForValue().get(key);
 
         if (session != null) {
+            // 1. Statusu və kömək edəni qeyd edirik
             session.setStatus(SosStatus.ACKNOWLEDGED);
             session.setAcknowledgedBy(helperId);
 
-            redisTemplate.opsForValue().set(key, session, 3, TimeUnit.MINUTES);
+            // 2. Redis-də yeniləyirik (Scheduler-in mail göndərməməsi üçün status artıq ACKNOWLEDGED-dir)
+            // TTL-i 5-10 dəqiqə edə bilərsən ki, məlumat dərhal silinməsin
+            redisTemplate.opsForValue().set(key, session, 10, TimeUnit.MINUTES);
 
-            alertService.sendToUser(victimId, "Kömək yoldadır! " + helperId + " gəlir.");
+            // 3. Zərərçəkənə müjdəni veririk
+            alertService.sendToUser(victimId, "Kömək yoldadır! Dostun artıq çıxdı.");
+
+            // 4. (Opsional) Digər kontaktlara WebSocket ilə bildiriş göndər ki, daha təşvişə düşməsinlər
 
             log.info("SOS təsdiqləndi: {} köməyə gedir {}", helperId, victimId);
         }
