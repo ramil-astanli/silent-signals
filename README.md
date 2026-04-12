@@ -17,7 +17,7 @@ SilentSignals is a robust, real-time emergency response system designed to provi
 
 🛠️ Tech Stack
 
-    Java 21 & Spring Boot 4.0.1 (Latest Framework ecosystem)
+    Java 17 & Spring Boot 4.0.1 (Latest Framework ecosystem)
 
     Spring Security & JWT: Secure role-based access (USER, CONTACT).
 
