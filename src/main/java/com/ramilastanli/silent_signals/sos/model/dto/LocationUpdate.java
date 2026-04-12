@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LocationUpdate {
+    private Long victimId;
     private Double latitude;
     private Double longitude;
-    private Long victimId;
 }

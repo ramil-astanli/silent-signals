@@ -1,11 +1,11 @@
 package com.ramilastanli.silent_signals.contact.service;
 
-import com.ramilastanli.silent_signals.contact.dto.ContactRequestDto;
-import com.ramilastanli.silent_signals.contact.dto.ContactResponseDto;
+import com.ramilastanli.silent_signals.contact.dto.request.ContactRequestDto;
+import com.ramilastanli.silent_signals.contact.dto.response.ContactResponseDto;
 import com.ramilastanli.silent_signals.contact.entity.Contact;
 import com.ramilastanli.silent_signals.contact.repository.ContactRepository;
-import com.ramilastanli.silent_signals.entity.User;
-import com.ramilastanli.silent_signals.repository.UserRepository;
+import com.ramilastanli.silent_signals.user.entity.User;
+import com.ramilastanli.silent_signals.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

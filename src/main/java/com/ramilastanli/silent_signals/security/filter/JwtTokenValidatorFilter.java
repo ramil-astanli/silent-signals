@@ -1,6 +1,6 @@
 package com.ramilastanli.silent_signals.security.filter;
 
-import com.ramilastanli.silent_signals.constants.ApplicationConstants;
+import com.ramilastanli.silent_signals.common.constants.ApplicationConstants;
 import com.ramilastanli.silent_signals.security.model.CustomUserDetails;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;

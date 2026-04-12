@@ -9,15 +9,21 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AlertService {
 
-    private final SimpMessagingTemplate simpMessagingTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    public void sendPersonalAlert(Long targetUserId, String queue, Object payload) {
+        messagingTemplate.convertAndSendToUser(
+                targetUserId.toString(),
+                queue,
+                payload
+        );
+    }
 
     public void broadcastSOS(SOSAlert alert, Long contactUserId) {
-        String destination = "/queue/sos/" + contactUserId;
-        simpMessagingTemplate.convertAndSend(destination,alert);
+        sendPersonalAlert(contactUserId, "/queue/sos", alert);
     }
 
     public void sendToUser(Long userId, String message) {
-        String destination = "/queue/sos-status/" + userId;
-        simpMessagingTemplate.convertAndSend(destination, message);
+        sendPersonalAlert(userId, "/queue/sos-status", message);
     }
 }

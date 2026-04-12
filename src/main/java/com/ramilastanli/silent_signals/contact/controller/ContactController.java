@@ -1,7 +1,7 @@
 package com.ramilastanli.silent_signals.contact.controller;
 
-import com.ramilastanli.silent_signals.contact.dto.ContactRequestDto;
-import com.ramilastanli.silent_signals.contact.dto.ContactResponseDto;
+import com.ramilastanli.silent_signals.contact.dto.request.ContactRequestDto;
+import com.ramilastanli.silent_signals.contact.dto.response.ContactResponseDto;
 import com.ramilastanli.silent_signals.contact.service.ContactService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

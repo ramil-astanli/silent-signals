@@ -1,7 +1,7 @@
 package com.ramilastanli.silent_signals.contact.entity;
 
-import com.ramilastanli.silent_signals.entity.BaseEntity;
-import com.ramilastanli.silent_signals.entity.User;
+import com.ramilastanli.silent_signals.user.entity.BaseEntity;
+import com.ramilastanli.silent_signals.user.entity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

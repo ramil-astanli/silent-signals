@@ -1,6 +1,6 @@
 package com.ramilastanli.silent_signals.security.util;
 
-import com.ramilastanli.silent_signals.constants.ApplicationConstants;
+import com.ramilastanli.silent_signals.common.constants.ApplicationConstants;
 import com.ramilastanli.silent_signals.security.model.CustomUserDetails;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;

@@ -29,4 +29,29 @@ public class EmailService {
             log.error("Email göndərilərkən xəta: {}", e.getMessage());
         }
     }
+
+    @Async
+    public void sendSafeFallbackEmail(String to,String senderName) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setSubject("Tehluke bitdi: "+senderName);
+        message.setText("Salam, \n\n" + senderName + " artıq təhlükəsizlikdə olduğunu bildirdi. " +
+                "Canlı izləmə dayandırıldı.");
+        mailSender.send(message);
+    }
+
+    @Async
+    public void sendSimpleEmail(String to, String subject, String body) {
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(to);
+            message.setSubject(subject);
+            message.setText(body);
+
+            mailSender.send(message);
+            log.info("Bildiriş emaili uğurla göndərildi: {}", to);
+        } catch (Exception e) {
+            log.error("Email göndərilərkən xəta ({}): {}", to, e.getMessage());
+        }
+    }
 }

@@ -1,6 +1,6 @@
 package com.ramilastanli.silent_signals.audit;
 
-import com.ramilastanli.silent_signals.util.ApplicationUtility;
+import com.ramilastanli.silent_signals.common.util.ApplicationUtility;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.stereotype.Component;
 

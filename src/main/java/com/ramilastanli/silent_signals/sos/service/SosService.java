@@ -2,14 +2,17 @@ package com.ramilastanli.silent_signals.sos.service;
 
 import com.ramilastanli.silent_signals.contact.entity.Contact;
 import com.ramilastanli.silent_signals.contact.repository.ContactRepository;
-import com.ramilastanli.silent_signals.sos.SosLogRepository;
-import com.ramilastanli.silent_signals.sos.model.SosLog;
-import com.ramilastanli.silent_signals.sos.model.SosSession;
+import com.ramilastanli.silent_signals.user.repository.UserRepository;
+import com.ramilastanli.silent_signals.sos.repository.SosLogRepository;
+import com.ramilastanli.silent_signals.sos.model.entity.SosLog;
+import com.ramilastanli.silent_signals.sos.model.entity.SosSession;
 import com.ramilastanli.silent_signals.sos.model.SosStatus;
+import com.ramilastanli.silent_signals.sos.model.dto.LocationUpdate;
 import com.ramilastanli.silent_signals.sos.model.dto.SOSAlert;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +31,8 @@ public class SosService {
     private final SchedulerService schedulerService;
     private final EmailService emailService;
     private final SosLogRepository sosLogRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
 
     private static final String SOS_KEY_PREFIX = "sos:session:";
 
@@ -82,7 +87,7 @@ public class SosService {
                 .build();
 
         String key = SOS_KEY_PREFIX + userId;
-        redisTemplate.opsForValue().set(key, session, 3, TimeUnit.MINUTES);
+        redisTemplate.opsForValue().set(key, session, 60, TimeUnit.MINUTES);
         log.info("SOS siqnalı bazaya (ID: {}) və Redis-ə yazıldı: {}", dbLogId, key);
 
         sendAlertToContacts(userId, email, lat, lon, session.getMessage());
@@ -108,19 +113,25 @@ public class SosService {
     }
 
     public void acknowledgeSos(Long victimId, Long helperId) {
-        String key = SOS_KEY_PREFIX +victimId;
+        String key = SOS_KEY_PREFIX + victimId;
         SosSession session = (SosSession) redisTemplate.opsForValue().get(key);
 
-        if(session != null) {
+        if (session != null) {
             session.setStatus(SosStatus.ACKNOWLEDGED);
             session.setAcknowledgedBy(helperId);
-            redisTemplate.opsForValue().set(key,session,10,TimeUnit.MINUTES);
+            // Redis-də statusu yeniləyirik
+            redisTemplate.opsForValue().set(key, session, 10, TimeUnit.MINUTES);
 
-            updateStatus(Long.parseLong(session.getSosId()),SosStatus.ACKNOWLEDGED,"Response Received");
+            // Bazada (PostgreSQL) statusu yeniləyirik
+            updateStatus(Long.parseLong(session.getSosId()), SosStatus.ACKNOWLEDGED, "Response Received");
 
+            // 1. Victime (zərərçəkənə) birbaşa bildiriş göndəririk
             alertService.sendToUser(victimId, "Kömək yoldadır! Dostun artıq çıxdı.");
 
-            log.info("SOS bazada ve Redisde tesdiqlendi: {} komeye gedir {}", helperId,victimId);
+            // 2. DİGƏR KONTAKTLARA XƏBƏR VERİRİK
+            notifyOtherContacts(victimId, helperId, session.getUserEmail());
+
+            log.info("SOS təsdiqləndi: {} köməyə gedir {}. Digər kontaktlara məlumat verildi.", helperId, victimId);
         }
     }
 
@@ -165,6 +176,106 @@ public class SosService {
             session.setLongitude(lng);
 
             redisTemplate.opsForValue().set(key,session,60,TimeUnit.MINUTES);
+
+            LocationUpdate locationUpdate = new LocationUpdate(victimId, lat, lng);
+            broadcastLocationToContacts(locationUpdate);
+        }
+    }
+
+    public void broadcastLocationToContacts(LocationUpdate update) {
+        List<Contact> allContacts = contactRepository.findAllByUserId(update.getVictimId());
+
+        for (Contact contact : allContacts) {
+            if(contact.getContactUser() != null) {
+                messagingTemplate.convertAndSendToUser(
+                        contact.getContactUser().getId().toString(),
+                        "/queue/sos-tracker",
+                        update
+                );
+            }
+        }
+    }
+
+    @Transactional
+    public void markAsSafe(Long userId, String senderName) {
+        String key = SOS_KEY_PREFIX + userId;
+        redisTemplate.delete(key);
+
+        SosLog sosLog = sosLogRepository.findTopByUserIdAndStatusInOrderByCreatedAtDesc(
+                userId,
+                List.of(SosStatus.ACTIVE, SosStatus.ACKNOWLEDGED)
+        ).orElseThrow(() -> new RuntimeException("Aktiv və ya təsdiqlənmiş SOS tapılmadı!"));
+
+        sosLog.setStatus(SosStatus.RESOLVED);
+        sosLog.setUpdatedAt(Instant.now());
+        sosLogRepository.save(sosLog);
+
+        List<Contact> contacts = contactRepository.findAllByUserId(userId);
+
+        for (Contact contact : contacts) {
+            if (contact.getContactUser() != null) {
+                alertService.sendPersonalAlert(
+                        contact.getContactUser().getId(),
+                        "/queue/safe",
+                        senderName + " təhlükəsizdir."
+                );
+                log.info("Safe WebSocket bildirimi göndərildi: {}", contact.getName());
+            } else {
+                emailService.sendSafeFallbackEmail(contact.getEmail(), senderName);
+                log.info("Safe Mail göndərildi: {}", contact.getEmail());
+            }
+        }
+    }
+
+    @Transactional
+    public void updateLastKnownLocation(Long userId, double lat, double lon) {
+        String key = "user:last_location:" + userId;
+        String value = lat + "," + lon;
+        redisTemplate.opsForValue().set(key, value, 24, TimeUnit.HOURS);
+
+        userRepository.findById(userId).ifPresent(user -> {
+            user.setLastLat(lat);
+            user.setLastLon(lon);
+            userRepository.save(user);
+        });
+    }
+
+    public void resetInactivityTimer(Long userId) {
+        String key = "inactivity:user:" + userId;
+        redisTemplate.opsForValue().set(key, "ACTIVE", 15, TimeUnit.MINUTES);
+    }
+
+    public void stopInactivityTimer(Long userId) {
+        String key = "inactivity:user:" + userId;
+        redisTemplate.delete(key);
+    }
+
+    private void notifyOtherContacts(Long victimId, Long helperId, String victimEmail) {
+        List<Contact> contacts = contactRepository.findAllByUserId(victimId);
+
+        // Köməyə gedən Helper-in adını bazadan çəkirik
+        String helperName = userRepository.findById(helperId)
+                .map(u -> u.getUsername())
+                .orElse("Bir yaxını");
+
+        for (Contact contact : contacts) {
+            if (contact.getContactUser() != null && contact.getContactUser().getId().equals(helperId)) {
+                continue;
+            }
+
+            String subject = "Kömək yoldadır: " + victimEmail;
+            String messageBody = helperName + " artıq " + victimEmail + " üçün köməyə çıxdı. Vəziyyət nəzarət altındadır.";
+
+            if (contact.getContactUser() != null) {
+                alertService.sendPersonalAlert(
+                        contact.getContactUser().getId(),
+                        "/queue/sos-update",
+                        messageBody
+                );
+                log.info("Helper tapıldı bildirişi WebSocket ilə göndərildi: {}", contact.getName());
+            }
+
+            emailService.sendSimpleEmail(contact.getEmail(), subject, messageBody);
         }
     }
 }

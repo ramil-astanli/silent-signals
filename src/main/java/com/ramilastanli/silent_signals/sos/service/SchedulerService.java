@@ -1,6 +1,6 @@
 package com.ramilastanli.silent_signals.sos.service;
 
-import com.ramilastanli.silent_signals.sos.SosFallbackJob;
+import com.ramilastanli.silent_signals.sos.job.SosFallbackJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
